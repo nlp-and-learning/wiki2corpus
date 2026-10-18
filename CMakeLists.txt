@@ -19,3 +19,10 @@ add_executable(dumper src/main.cpp)
 target_link_libraries(dumper PRIVATE wikilib::wikilib)
 target_compile_definitions(dumper PRIVATE
     WIKI2CORPUS_DEFAULT_LANGUAGES="${CMAKE_CURRENT_SOURCE_DIR}/languages.txt")
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(HUNSPELL REQUIRED IMPORTED_TARGET hunspell)
+find_package(ICU REQUIRED COMPONENTS uc)
+
+add_executable(wordfreq src/wordfreq.cpp)
+target_link_libraries(wordfreq PRIVATE PkgConfig::HUNSPELL ICU::uc)

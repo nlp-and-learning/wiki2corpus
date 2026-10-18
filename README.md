@@ -24,3 +24,28 @@ For every language listed in `languages.txt` (one code per line) it writes
 (main namespace, no redirects) separated by blank lines, and does not exceed
 its size limit (MiB). Articles that would exceed the limit are skipped until
 the file reaches at least 95% of it.
+
+## Word frequencies
+
+```sh
+build/wordfreq [--dict <hunspell-dictionary>] <corpus.txt> <output-dir>
+```
+
+Counts the words of a corpus and writes `<output-dir>/<name>.freq`: one
+lower-case word form and its count per line (tab-separated), most frequent
+first, after a `#` line with the number of words in the corpus. Words are runs
+of letters; an apostrophe between letters belongs to the word, hyphens and
+digits split words.
+
+With `--dict` (a hunspell dictionary name such as `pl_PL`, looked up in
+`/usr/share/hunspell`, or a path to its `.dic`/`.aff`) it also writes
+`<name>.lemma.freq`: the counts of the dictionary entries the forms come from
+(hunspell's stem, e.g. "działają" and "działał" both count for "działać").
+A form with several stems shares its count among them. Such counts help with
+forms a corpus rarely has, like the first person in Wikipedia.
+
+Needs the hunspell and ICU development packages. Example:
+
+```sh
+build/wordfreq --dict pl_PL corpus/20MB/pl.txt freq
+```
