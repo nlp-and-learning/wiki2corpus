@@ -11,7 +11,7 @@ set(WIKILIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(wikilib
     GIT_REPOSITORY https://github.com/nlp-and-learning/wikilib.git
-    GIT_TAG v0.1.0-rc.1
+    GIT_TAG v0.1.0-rc.2
 )
 FetchContent_MakeAvailable(wikilib)
 
