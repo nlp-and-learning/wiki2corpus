@@ -185,14 +185,20 @@ void write_counts(const fs::path &path, const std::string &header,
 
 int main(int argc, char *argv[]) {
     std::string dict;
+    std::string name;
     double coverage = 100.0;
     bool lemmas_only = false;
+    bool counts_input = false;
     bool usage_error = false;
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--dict" && i + 1 < argc) {
             dict = argv[++i];
+        } else if (arg == "--name" && i + 1 < argc) {
+            name = argv[++i];
+        } else if (arg == "--counts") {
+            counts_input = true;
         } else if (arg == "--coverage" && i + 1 < argc) {
             try {
                 coverage = std::stod(argv[++i]);
@@ -209,13 +215,15 @@ int main(int argc, char *argv[]) {
     if (usage_error || args.size() != 2 || (lemmas_only && dict.empty())) {
         std::cerr << "Usage: " << argv[0]
                   << " [--dict <hunspell-dictionary> [--lemmas-only]] [--coverage <percent>]\n"
-                  << "       <corpus.txt> <output-dir>\n"
+                  << "       [--counts] [--name <name>] <corpus.txt> <output-dir>\n"
                   << "Writes <output-dir>/<name>.freq (lower-case word forms with their counts) and,\n"
                   << "with --dict (e.g. pl_PL), <output-dir>/<name>.lemma.freq: the counts of the\n"
                   << "dictionary entries the forms come from (hunspell stem; a form with several\n"
                   << "stems shares its count among them). --lemmas-only skips <name>.freq.\n"
                   << "--coverage keeps only the most frequent entries that together make up this\n"
-                  << "percentage of the counts (e.g. 98); the rest counts as very rare.\n";
+                  << "percentage of the counts (e.g. 98); the rest counts as very rare.\n"
+                  << "--counts reads a frequency list instead of text: lines \"word count\".\n"
+                  << "<name> is the input's file name without extension unless --name gives it.\n";
         return 1;
     }
     const fs::path corpus = args[0];
@@ -229,6 +237,24 @@ int main(int argc, char *argv[]) {
         uint64_t tokens = 0;
         std::string line;
         while (std::getline(in, line)) {
+            if (counts_input) {
+                // "word count": the count is the last field.
+                const auto end = line.find_last_not_of(" \t\r");
+                const auto space = end == std::string::npos ? end : line.find_last_of(" \t", end);
+                if (space == std::string::npos || space == 0)
+                    continue;
+                uint64_t count = 0;
+                try {
+                    count = std::stoull(line.substr(space + 1, end - space));
+                } catch (const std::exception &) {
+                    continue;
+                }
+                for_each_word(line.substr(0, space), [&](const std::string &word) {
+                    spellings[word] += count;
+                    tokens += count;
+                });
+                continue;
+            }
             for_each_word(line, [&](const std::string &word) {
                 ++spellings[word];
                 ++tokens;
@@ -238,7 +264,8 @@ int main(int argc, char *argv[]) {
                   << " spellings\n";
 
         fs::create_directories(out_dir);
-        const std::string name = corpus.stem().string();
+        if (name.empty())
+            name = corpus.stem().string();
         const std::string source = "# " + std::to_string(tokens) + " words in " + corpus.filename().string();
 
         if (!lemmas_only) {

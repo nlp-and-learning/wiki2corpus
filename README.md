@@ -29,7 +29,7 @@ the file reaches at least 95% of it.
 
 ```sh
 build/wordfreq [--dict <hunspell-dictionary> [--lemmas-only]] [--coverage <percent>] \
-               <corpus.txt> <output-dir>
+               [--counts] [--name <name>] <corpus.txt> <output-dir>
 ```
 
 Counts the words of a corpus and writes `<output-dir>/<name>.freq`: one
@@ -51,8 +51,17 @@ together make up the given percentage of the counts are written, the rest
 counts as very rare. For 20 MB of Polish Wikipedia, 98 % keeps 35 thousand
 dictionary entries (about 400 KiB, each seen at least 3 times).
 
-Needs the hunspell and ICU development packages. Example:
+`--counts` reads a ready frequency list instead of text, lines `word count`
+(e.g. [FrequencyWords](https://github.com/hermitdave/FrequencyWords) from film
+subtitles). `--name` sets `<name>` (by default the input's file name without
+extension).
+
+Needs the hunspell and ICU development packages. Examples:
 
 ```sh
 build/wordfreq --dict pl_PL --lemmas-only --coverage 98 corpus/20MB/pl.txt freq
+build/wordfreq --counts --name pl --dict pl_PL --lemmas-only --coverage 98 pl_full.txt freq
 ```
+
+For spelling suggestions, conversational counts (subtitles) did better than
+Wikipedia's, whose nouns and third person beat what people type.
