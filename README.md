@@ -28,7 +28,8 @@ the file reaches at least 95% of it.
 ## Word frequencies
 
 ```sh
-build/wordfreq [--dict <hunspell-dictionary>] <corpus.txt> <output-dir>
+build/wordfreq [--dict <hunspell-dictionary> [--lemmas-only]] [--coverage <percent>] \
+               <corpus.txt> <output-dir>
 ```
 
 Counts the words of a corpus and writes `<output-dir>/<name>.freq`: one
@@ -43,9 +44,15 @@ With `--dict` (a hunspell dictionary name such as `pl_PL`, looked up in
 (hunspell's stem, e.g. "działają" and "działał" both count for "działać").
 A form with several stems shares its count among them. Such counts help with
 forms a corpus rarely has, like the first person in Wikipedia.
+`--lemmas-only` writes only this file.
+
+`--coverage` keeps the files small: only the most frequent entries that
+together make up the given percentage of the counts are written, the rest
+counts as very rare. For 20 MB of Polish Wikipedia, 98 % keeps 35 thousand
+dictionary entries (about 400 KiB, each seen at least 3 times).
 
 Needs the hunspell and ICU development packages. Example:
 
 ```sh
-build/wordfreq --dict pl_PL corpus/20MB/pl.txt freq
+build/wordfreq --dict pl_PL --lemmas-only --coverage 98 corpus/20MB/pl.txt freq
 ```

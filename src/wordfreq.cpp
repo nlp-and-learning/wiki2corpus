@@ -150,18 +150,28 @@ std::pair<fs::path, fs::path> dictionary_files(const std::string &name) {
     return {aff, dic};
 }
 
+// Writes the most frequent entries whose counts together reach `coverage`
+// percent of all counts; the rest is left out as very rare.
 template<typename Count>
 void write_counts(const fs::path &path, const std::string &header,
-                  const std::unordered_map<std::string, Count> &counts) {
+                  const std::unordered_map<std::string, Count> &counts, double coverage) {
     std::vector<std::pair<std::string, uint64_t>> rows;
     rows.reserve(counts.size());
+    uint64_t total = 0;
     for (const auto &[word, count]: counts) {
-        const auto rounded = static_cast<uint64_t>(std::llround(static_cast<double>(count)));
-        rows.emplace_back(word, std::max<uint64_t>(rounded, 1));
+        const auto rounded = std::max<uint64_t>(std::llround(static_cast<double>(count)), 1);
+        rows.emplace_back(word, rounded);
+        total += rounded;
     }
     std::ranges::sort(rows, [](const auto &a, const auto &b) {
         return a.second != b.second ? a.second > b.second : a.first < b.first;
     });
+    const double wanted = static_cast<double>(total) * coverage / 100.0;
+    size_t kept = 0;
+    for (uint64_t sum = 0; kept < rows.size() && static_cast<double>(sum) < wanted; ++kept)
+        sum += rows[kept].second;
+    rows.resize(kept);
+
     std::ofstream out(path, std::ios::binary);
     if (!out)
         throw std::runtime_error("cannot write " + path.string());
@@ -175,20 +185,37 @@ void write_counts(const fs::path &path, const std::string &header,
 
 int main(int argc, char *argv[]) {
     std::string dict;
+    double coverage = 100.0;
+    bool lemmas_only = false;
+    bool usage_error = false;
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--dict" && i + 1 < argc)
+        if (arg == "--dict" && i + 1 < argc) {
             dict = argv[++i];
-        else
+        } else if (arg == "--coverage" && i + 1 < argc) {
+            try {
+                coverage = std::stod(argv[++i]);
+            } catch (const std::exception &) {
+                usage_error = true;
+            }
+            usage_error = usage_error || coverage <= 0 || coverage > 100;
+        } else if (arg == "--lemmas-only") {
+            lemmas_only = true;
+        } else {
             args.push_back(arg);
+        }
     }
-    if (args.size() != 2) {
-        std::cerr << "Usage: " << argv[0] << " [--dict <hunspell-dictionary>] <corpus.txt> <output-dir>\n"
+    if (usage_error || args.size() != 2 || (lemmas_only && dict.empty())) {
+        std::cerr << "Usage: " << argv[0]
+                  << " [--dict <hunspell-dictionary> [--lemmas-only]] [--coverage <percent>]\n"
+                  << "       <corpus.txt> <output-dir>\n"
                   << "Writes <output-dir>/<name>.freq (lower-case word forms with their counts) and,\n"
                   << "with --dict (e.g. pl_PL), <output-dir>/<name>.lemma.freq: the counts of the\n"
                   << "dictionary entries the forms come from (hunspell stem; a form with several\n"
-                  << "stems shares its count among them).\n";
+                  << "stems shares its count among them). --lemmas-only skips <name>.freq.\n"
+                  << "--coverage keeps only the most frequent entries that together make up this\n"
+                  << "percentage of the counts (e.g. 98); the rest counts as very rare.\n";
         return 1;
     }
     const fs::path corpus = args[0];
@@ -214,10 +241,12 @@ int main(int argc, char *argv[]) {
         const std::string name = corpus.stem().string();
         const std::string source = "# " + std::to_string(tokens) + " words in " + corpus.filename().string();
 
-        std::unordered_map<std::string, uint64_t> forms;
-        for (const auto &[word, count]: spellings)
-            forms[to_lower(word)] += count;
-        write_counts(out_dir / (name + ".freq"), source + "\n", forms);
+        if (!lemmas_only) {
+            std::unordered_map<std::string, uint64_t> forms;
+            for (const auto &[word, count]: spellings)
+                forms[to_lower(word)] += count;
+            write_counts(out_dir / (name + ".freq"), source + "\n", forms, coverage);
+        }
 
         if (!dict.empty()) {
             const auto [aff, dic] = dictionary_files(dict);
@@ -244,7 +273,7 @@ int main(int argc, char *argv[]) {
                       << dic.stem().string() << '\n';
             write_counts(out_dir / (name + ".lemma.freq"),
                          source + ", " + std::to_string(known) + " known to " + dic.stem().string() + "\n",
-                         lemmas);
+                         lemmas, coverage);
         }
         return 0;
     } catch (const std::exception &e) {
